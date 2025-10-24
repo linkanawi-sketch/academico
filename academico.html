@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión Escolar Avanzada</title>
+<style>
+    body { font-family: Arial; background-color: #f0f2f5; }
+    .container { width: 95%; max-width: 900px; margin: 20px auto; background: #fff; border-radius: 10px; padding: 20px; box-shadow: 0 0 15px rgba(0,0,0,0.2); }
+    .tabs { display: flex; margin-bottom: 20px; }
+    .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; background: #007bff; color: white; border-radius: 5px 5px 0 0; }
+    .tab.active { background: #0056b3; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    input, select, button { width: 100%; padding: 8px; margin-bottom: 10px; border-radius: 5px; border: 1px solid #ccc; }
+    button { background-color: #28a745; color: white; border: none; cursor: pointer; }
+    button:hover { background-color: #218838; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #ccc; padding: 5px; text-align: center; }
+    h2 { margin-bottom: 15px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <div class="tabs">
+        <div class="tab active" data-tab="matriculaTab">Matrícula</div>
+        <div class="tab" data-tab="asistenciaTab">Asistencia</div>
+        <div class="tab" data-tab="dashboardTab">Dashboard</div>
+    </div>
+
+    <!-- Pestaña Matrícula -->
+    <div class="tab-content active" id="matriculaTab">
+        <h2>Matrícula de Estudiantes</h2>
+        <form id="formMatricula">
+            <input type="text" id="nombre" placeholder="Nombre completo" required>
+            <input type="text" id="dni" placeholder="DNI (8 dígitos)" required pattern="\d{8}" title="8 dígitos">
+            <input type="email" id="email" placeholder="Correo electrónico" required>
+
+            <select id="curso" required>
+                <option value="">--Seleccione curso--</option>
+                <option value="informatica">Informática</option>
+                <option value="matematicas">Matemáticas</option>
+                <option value="idiomas">Idiomas</option>
+                <option value="programacion">Programación</option>
+            </select>
+
+            <select id="nivel" style="display:none;" required>
+                <option value="">--Seleccione nivel--</option>
+                <option value="basico">Básico</option>
+                <option value="intermedio">Intermedio</option>
+                <option value="avanzado">Avanzado</option>
+            </select>
+
+            <select id="turno" required>
+                <option value="">--Seleccione turno--</option>
+                <option value="mañana">Mañana</option>
+                <option value="tarde">Tarde</option>
+                <option value="noche">Noche</option>
+            </select>
+
+            <select id="horario" style="display:none;" required>
+                <option value="">--Seleccione horario--</option>
+            </select>
+
+            <button type="submit">Matricular</button>
+        </form>
+    </div>
+
+    <!-- Pestaña Asistencia -->
+    <div class="tab-content" id="asistenciaTab">
+        <h2>Asistencia por Aula</h2>
+        <select id="cursoAula">
+            <option value="">--Seleccione curso--</option>
+        </select>
+
+        <select id="horarioAula">
+            <option value="">--Seleccione horario--</option>
+        </select>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Alumno / Docente</th>
+                    <th>Presente</th>
+                </tr>
+            </thead>
+            <tbody id="tablaAsistencia"></tbody>
+        </table>
+
+        <button id="guardarAsistencia">Guardar Asistencia</button>
+    </div>
+
+    <!-- Pestaña Dashboard -->
+    <div class="tab-content" id="dashboardTab">
+        <h2>Dashboard de Estadísticas</h2>
+        <div id="estadisticas"></div>
+    </div>
+</div>
+
+<script>
+    // --- Pestañas ---
+    document.querySelectorAll('.tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            tab.classList.add('active');
+            document.getElementById(tab.dataset.tab).classList.add('active');
+            if(tab.dataset.tab === 'asistenciaTab') cargarCursosAsistencia();
+            if(tab.dataset.tab === 'dashboardTab') mostrarDashboard();
+        });
+    });
+
+    // --- Matrícula ---
+    const form = document.getElementById('formMatricula');
+    const cursoSelect = document.getElementById('curso');
+    const nivelSelect = document.getElementById('nivel');
+    const turnoSelect = document.getElementById('turno');
+    const horarioSelect = document.getElementById('horario');
+
+    const horarios = {
+        informatica: {basico:{mañana:['08:00','09:30'],tarde:['14:00','15:30'],noche:['18:00','19:30']}},
+        matematicas: {basico:{mañana:['08:00','09:30'],tarde:['14:00','15:30'],noche:['18:00','19:30']}},
+        idiomas: {basico:{mañana:['08:00','09:30'],tarde:['14:00','15:30'],noche:['18:00','19:30']}},
+        programacion: {basico:{mañana:['08:00','09:30'],tarde:['14:00','15:30'],noche:['18:00','19:30']}}
+    };
+
+    cursoSelect.addEventListener('change', () => {
+        nivelSelect.style.display = cursoSelect.value ? 'block' : 'none';
+        nivelSelect.value = '';
+        horarioSelect.style.display = 'none';
+    });
+
+    function actualizarHorarios() {
+        const curso = cursoSelect.value;
+        const nivel = nivelSelect.value;
+        const turno = turnoSelect.value;
+        horarioSelect.innerHTML = '<option value="">--Seleccione horario--</option>';
+        if(curso && nivel && turno){
+            const lista = (horarios[curso][nivel] && horarios[curso][nivel][turno]) || [];
+            lista.forEach(h => horarioSelect.innerHTML += `<option value="${h}">${h}</option>`);
+            horarioSelect.style.display = lista.length ? 'block' : 'none';
+        } else horarioSelect.style.display = 'none';
+    }
+
+    nivelSelect.addEventListener('change', actualizarHorarios);
+    turnoSelect.addEventListener('change', actualizarHorarios);
+
+    form.addEventListener('submit', e => {
+        e.preventDefault();
+        const alumno = {
+            nombre: document.getElementById('nombre').value,
+            dni: document.getElementById('dni').value,
+            email: document.getElementById('email').value,
+            curso: cursoSelect.value,
+            nivel: nivelSelect.value,
+            turno: turnoSelect.value,
+            horario: horarioSelect.value
+        };
+        let matriculas = JSON.parse(localStorage.getItem('matriculas')) || [];
+        matriculas.push(alumno);
+        localStorage.setItem('matriculas', JSON.stringify(matriculas));
+        alert('Alumno matriculado correctamente!');
+        form.reset();
+        nivelSelect.style.display = 'none';
+        horarioSelect.style.display = 'none';
+    });
+
+    // --- Asistencia ---
+    const cursoAula = document.getElementById('cursoAula');
+    const horarioAula = document.getElementById('horarioAula');
+    const tabla = document.getElementById('tablaAsistencia');
+
+    function cargarCursosAsistencia() {
+        const matriculas = JSON.parse(localStorage.getItem('matriculas')) || [];
+        cursoAula.innerHTML = '<option value="">--Seleccione curso--</option>';
+        [...new Set(matriculas.map(m => m.curso))].forEach(c => cursoAula.innerHTML += `<option value="${c}">${c}</option>`);
+        horarioAula.innerHTML = '<option value="">--Seleccione horario--</option>';
+        tabla.innerHTML = '';
+    }
+
+    cursoAula.addEventListener('change', () => {
+        const matriculas = JSON.parse(localStorage.getItem('matriculas')) || [];
+        const horarios = [...new Set(matriculas.filter(m => m.curso === cursoAula.value).map(m => m.horario))];
+        horarioAula.innerHTML = '<option value="">--Seleccione horario--</option>';
+        horarios.forEach(h => horarioAula.innerHTML += `<option value="${h}">${h}</option>`);
+        tabla.innerHTML = '';
+    });
+
+    horarioAula.addEventListener('change', () => {
+        tabla.innerHTML = '';
+        const matriculas = JSON.parse(localStorage.getItem('matriculas')) || [];
+        const lista = matriculas.filter(m => m.curso === cursoAula.value && m.horario === horarioAula.value);
+        lista.forEach(alumno => {
+            const fila = document.createElement('tr');
+            fila.innerHTML = `<td>${alumno.nombre}</td><td><input type="checkbox" class="presente"></td>`;
+            tabla.appendChild(fila);
+        });
+        const filaDocente = document.createElement('tr');
+        filaDocente.innerHTML = `<td>Docente</td><td><input type="checkbox" class="presente"></td>`;
+        tabla.appendChild(filaDocente);
+    });
+
+    document.getElementById('guardarAsistencia').addEventListener('click', () => {
+        const presentes = [...document.querySelectorAll('.presente')].map((c,i) => ({
+            nombre: tabla.rows[i].cells[0].innerText,
+            presente: c.checked
+        }));
+        localStorage.setItem('asistencia', JSON.stringify(presentes));
+        alert('Asistencia guardada correctamente!');
+    });
+
+    // --- Dashboard ---
+    function mostrarDashboard() {
+        const matriculas = JSON.parse(localStorage.getItem('matriculas')) || [];
+        const asistencia = JSON.parse(localStorage.getItem('asistencia')) || [];
+        const div = document.getElementById('estadisticas');
+        div.innerHTML = '';
+
+        if(matriculas.length === 0){ div.innerHTML = '<p>No hay alumnos matriculados.</p>'; return; }
+
+        // Alumnos por curso y nivel
+        let tablaCurso = '<h3>Alumnos por Curso y Nivel</h3><table><tr><th>Curso</th><th>Nivel</th><th>Cantidad</th></tr>';
+        const cursos = [...new Set(matriculas.map(m=>m.curso))];
+        cursos.forEach(c => {
+            const niveles = [...new Set(matriculas.filter(m=>m.curso===c).map(m=>m.nivel))];
+            niveles.forEach(n => {
+                const count = matriculas.filter(m=>m.curso===c && m.nivel===n).length;
+                tablaCurso += `<tr><td>${c}</td><td>${n}</td><td>${count}</td></tr>`;
+            });
+        });
+        tablaCurso += '</table>';
+        div.innerHTML += tablaCurso;
+
+        // Alumnos por turno y horario
+        let tablaTurno = '<h3>Alumnos por Turno y Horario</h3><table><tr><th>Turno</th><th>Horario</th><th>Cantidad</th></tr>';
+        const turnos = [...new Set(matriculas.map(m=>m.turno))];
+        turnos.forEach(t => {
+            const horariosTurno = [...new Set(matriculas.filter(m=>m.turno===t).map(m=>m.horario))];
+            horariosTurno.forEach(h => {
+                const count = matriculas.filter(m=>m.turno===t && m.horario===h).length;
+                tablaTurno += `<tr><td>${t}</td><td>${h}</td><td>${count}</td></tr>`;
+            });
+        });
+        tablaTurno += '</table>';
+        div.innerHTML += tablaTurno;
+
+        // Porcentaje de asistencia
+        if(asistencia.length > 0){
+            const total = asistencia.length;
+            const presentes = asistencia.filter(a => a.presente).length;
+            const porcentaje = ((presentes/total)*100).toFixed(2);
+            div.innerHTML += `<h3>Asistencia Total</h3><p>${presentes} de ${total} presentes (${porcentaje}%)</p>`;
+        } else {
+            div.innerHTML += `<h3>Asistencia Total</h3><p>No se ha registrado asistencia.</p>`;
+        }
+    }
+</script>
+
+</body>
+</html>
